@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO_URL="${CHECKUSER_REPO_URL:-https://github.com/Lacasot8/Checkuser.git}"
+REPO_URL="${CHECKUSER_REPO_URL:-https://github.com/CT40-77/Checkuser.git}"
 APP_DIR="/usr/local/lib/checkuser"
 ETC_DIR="/etc/checkuser"
 BIN="$APP_DIR/checkuser"
