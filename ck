@@ -50,14 +50,25 @@ link(){
  if [[ -n "$current" ]] && save_link "$current"; then printf '%s\n' "$current"; fi
  return 0
 }
-plain_heading(){ printf '\033[94m%s\033[0m\n' "$1"; }
+plain_heading(){ row "$1"; }
 border(){ printf '\033[94m╭'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╮\033[0m\n'; }
+bottom_border(){ printf '\033[94m╰'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╯\033[0m\n'; }
 separator(){ printf '\033[94m├'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '┤\033[0m\n'; }
 row(){
- local part
- while IFS= read -r part; do
-  printf '\033[94m│\033[0m %-*s \033[94m│\033[0m\n' "$TEXT_WIDTH" "$part"
- done < <(printf '%s\n' "$1" | fold -s -w "$TEXT_WIDTH")
+ local remaining="$1" part byte_width
+ while (( ${#remaining} > TEXT_WIDTH )); do
+  part="${remaining:0:TEXT_WIDTH}"
+  if [[ "$part" == *' '* ]]; then part="${part% *}"; fi
+  [[ -n "$part" ]] || part="${remaining:0:TEXT_WIDTH}"
+  byte_width=$(LC_ALL=C printf '%s' "$part" | wc -c)
+  byte_width=$((TEXT_WIDTH + byte_width - ${#part}))
+  printf '\033[94m│\033[0m %-*s \033[94m│\033[0m\n' "$byte_width" "$part"
+  remaining="${remaining:${#part}}"
+  remaining="${remaining# }"
+ done
+ byte_width=$(LC_ALL=C printf '%s' "$remaining" | wc -c)
+ byte_width=$((TEXT_WIDTH + byte_width - ${#remaining}))
+ printf '\033[94m│\033[0m %-*s \033[94m│\033[0m\n' "$byte_width" "$remaining"
 }
 
 show(){
@@ -73,17 +84,17 @@ show(){
  local url; url="$(link)"
  plain_heading 'LINK PÚBLICO / DTUNNEL'
  if [[ -n "$url" ]]; then
-  printf '%s\n' "$url"
+  row "$url"
  else
-  printf '%s\n' 'Link ainda não gerado'
+  row 'Link ainda não gerado'
  fi
  plain_heading 'URL DO VOID'
  if [[ -n "$url" ]]; then
-  printf '%s/check?user={user}\n' "$url"
+  row "$url/check?user={user}"
  else
-  printf '%s\n' 'A URL aparecerá quando o túnel gerar o link público.'
+  row 'A URL aparecerá quando o túnel gerar o link público.'
  fi
- printf 'Diagnóstico: journalctl -u %s\n' "$TUNNEL"
+ row "Diagnóstico: journalctl -u $TUNNEL"
  border
  row '[1] Iniciar serviços'
  row '[2] Parar serviços'
@@ -94,7 +105,7 @@ show(){
  row '[7] Remover somente CheckUser CT40-77'
  row '[8] Alterar porta'
  row '[0] Sair'
- border
+ bottom_border
 }
 wait_key(){ read -r -p 'ENTER para continuar...' _; }
 wait_for_initial_link(){
