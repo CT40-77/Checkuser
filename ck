@@ -20,7 +20,7 @@ row(){ printf '\033[94m│\033[0m %-*.*s \033[94m│\033[0m\n' "$TEXT_WIDTH" "$T
 show(){
  clear
  border
- row 'CHECKUSER LACASOT8'
+ row 'CHECKUSER CT40-77'
  row 'Painel de controle'
  separator
  row "CheckUser:  $(state "$SERVICE")"
@@ -34,7 +34,7 @@ show(){
  else
   printf '%s\n' 'Link ainda não gerado'
  fi
- plain_heading 'URL DO VIOD'
+ plain_heading 'URL DO VOID'
  if [[ -n "$url" ]]; then
   printf '%s/check/{username}?deviceId={deviceId}\n' "$url"
  else
