@@ -50,7 +50,7 @@ link(){
  if [[ -n "$current" ]] && save_link "$current"; then printf '%s\n' "$current"; fi
  return 0
 }
-plain_heading(){ row "$1"; }
+plain_heading(){ printf '\033[94m%s\033[0m\n' "$1"; }
 border(){ printf '\033[94m╭'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╮\033[0m\n'; }
 bottom_border(){ printf '\033[94m╰'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╯\033[0m\n'; }
 separator(){ printf '\033[94m├'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '┤\033[0m\n'; }
@@ -84,17 +84,17 @@ show(){
  local url; url="$(link)"
  plain_heading 'LINK PÚBLICO / DTUNNEL'
  if [[ -n "$url" ]]; then
-  row "$url"
+  printf '%s\n' "$url"
  else
-  row 'Link ainda não gerado'
+  printf '%s\n' 'Link ainda não gerado'
  fi
  plain_heading 'URL DO VOID'
  if [[ -n "$url" ]]; then
-  row "$url/check?user={user}"
+  printf '%s/check?user={user}\n' "$url"
  else
-  row 'A URL aparecerá quando o túnel gerar o link público.'
+  printf '%s\n' 'A URL aparecerá quando o túnel gerar o link público.'
  fi
- row "Diagnóstico: journalctl -u $TUNNEL"
+ printf 'Diagnóstico: journalctl -u %s\n\n' "$TUNNEL"
  border
  row '[1] Iniciar serviços'
  row '[2] Parar serviços'
