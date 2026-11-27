@@ -49,7 +49,9 @@ No fallback local, o limite vem de `/root/usuarios.db`, a expiração vem da dat
 
 O serviço tenta consultar `CHECKUSER_DRAGONCORE_URL` e, se a fonte estiver disponível, repassa a resposta original do DragonCore, seja JSON, HTML ou texto. Se DragonCore estiver indisponível, usa o arquivo local. Para desativar o upstream, deixe `CHECKUSER_DRAGONCORE_URL` vazio e reinicie o serviço.
 
-O instalador baixa `cloudflared` para `/usr/local/bin/cloudflared` somente se ainda não estiver instalado e inicia um Quick Tunnel apontando à porta configurada no arquivo de ambiente. O menu mostra o domínio público e a rota `/check`. Esse endereço é temporário e muda quando o túnel é reiniciado; para produção, prefira um túnel nomeado com domínio próprio.
+O instalador baixa `cloudflared` para `/usr/local/bin/cloudflared` somente se ainda não estiver instalado e inicia um Quick Tunnel apontando à porta configurada no arquivo de ambiente. O menu salva o primeiro domínio em `/etc/checkuser/checkuser.public-url`; sair e abrir `ck` novamente apenas lê esse arquivo. Somente a opção `[6] Atualizar link` reinicia o túnel e grava uma URL nova. Se o túnel estiver parado e já existir uma URL salva, use `[6]` para iniciá-lo e atualizar o endereço.
+
+Quick Tunnels usam domínios temporários: quando o processo do túnel reinicia, o Cloudflare pode gerar outro domínio, e o endereço salvo anteriormente pode deixar de encaminhar tráfego até você usar `[6]`. Para manter o mesmo domínio público após reinicializações, é necessário configurar um Cloudflare Named Tunnel com domínio próprio.
 
 ## Configuração
 

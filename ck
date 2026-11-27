@@ -3,6 +3,7 @@ set -Eeuo pipefail
 SERVICE=checkuser-ct40-77.service
 TUNNEL=checkuser-ct40-77-tunnel.service
 ENV_FILE=/etc/checkuser/checkuser.env
+LINK_FILE="${CHECKUSER_PUBLIC_URL_FILE:-/etc/checkuser/checkuser.public-url}"
 PORT=2053
 [[ -f "$ENV_FILE" ]] && PORT="$(awk -F= '$1=="CHECKUSER_PORT"{print $2}' "$ENV_FILE" | tail -1)"
 FRAME_WIDTH=56
@@ -19,7 +20,36 @@ fi
 need_root(){ [[ $EUID -eq 0 ]] || { echo 'Execute como root.'; exit 1; }; }
 active(){ systemctl is-active --quiet "$1" 2>/dev/null; }
 state(){ active "$1" && printf 'ativo' || printf 'inativo'; }
-link(){ journalctl -u "$TUNNEL" --no-pager -n 100 2>/dev/null | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true; }
+saved_link(){
+ local value=''
+ if [[ -s "$LINK_FILE" ]]; then IFS= read -r value < "$LINK_FILE" || true; fi
+ if [[ "$value" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]]; then printf '%s\n' "$value"; fi
+ return 0
+}
+latest_link(){
+ local since="${1:-}"
+ if [[ -n "$since" ]]; then
+  journalctl -u "$TUNNEL" --since "$since" --no-pager 2>/dev/null | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true
+ else
+  journalctl -u "$TUNNEL" --no-pager -n 100 2>/dev/null | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -1 || true
+ fi
+}
+save_link(){
+ local value="$1" tmp
+ [[ "$value" =~ ^https://[a-z0-9-]+\.trycloudflare\.com$ ]] || return 1
+ mkdir -p "$(dirname "$LINK_FILE")" || return 1
+ tmp="$(mktemp "${LINK_FILE}.XXXXXX")" || return 1
+ printf '%s\n' "$value" > "$tmp"
+ if ! chmod 0644 "$tmp" || ! mv -f -- "$tmp" "$LINK_FILE"; then rm -f "$tmp"; return 1; fi
+}
+link(){
+ local saved current=''
+ saved="$(saved_link)"
+ if [[ -n "$saved" ]]; then printf '%s\n' "$saved"; return 0; fi
+ if active "$TUNNEL"; then current="$(latest_link)"; fi
+ if [[ -n "$current" ]] && save_link "$current"; then printf '%s\n' "$current"; fi
+ return 0
+}
 plain_heading(){ printf '\033[94m%s\033[0m\n' "$1"; }
 border(){ printf '\033[94m╭'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╮\033[0m\n'; }
 separator(){ printf '\033[94m├'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '┤\033[0m\n'; }
@@ -57,16 +87,51 @@ show(){
  border
  row '[1] Iniciar serviços'
  row '[2] Parar serviços'
- row '[3] Reiniciar serviços e túnel'
+ row '[3] Reiniciar CheckUser (preserva túnel)'
  row '[4] Status detalhado'
  row '[5] Ver logs do Cloudflare'
- row '[6] Atualizar link/tela'
+ row '[6] Atualizar link (única opção que renova)'
  row '[7] Remover somente CheckUser CT40-77'
  row '[8] Alterar porta'
  row '[0] Sair'
  border
 }
 wait_key(){ read -r -p 'ENTER para continuar...' _; }
+wait_for_initial_link(){
+ local candidate i
+ for ((i=0; i<20; i++)); do
+  candidate="$(latest_link)"
+  if [[ -n "$candidate" ]] && save_link "$candidate"; then
+   printf 'URL pública criada e salva: %s\n' "$candidate"
+   return 0
+  fi
+  sleep 1
+ done
+ echo 'O túnel iniciou, mas ainda não encontrei a URL nos logs; a tela tentará capturá-la depois.'
+}
+refresh_link(){
+ local previous since candidate i
+ previous="$(latest_link)"
+ since="$(date '+%Y-%m-%d %H:%M:%S')"
+ if ! systemctl restart "$TUNNEL"; then
+  echo 'Não consegui reiniciar o túnel; a URL salva não foi alterada.'
+  return 1
+ fi
+ for ((i=0; i<20; i++)); do
+  candidate="$(latest_link "$since")"
+  if [[ -n "$candidate" && "$candidate" != "$previous" ]]; then
+   if save_link "$candidate"; then
+    printf 'URL pública atualizada: %s\n' "$candidate"
+    return 0
+   fi
+   echo 'Encontrei uma URL nova, mas não consegui salvá-la; a URL anterior foi mantida.'
+   return 1
+  fi
+  sleep 1
+ done
+ echo 'Não encontrei uma URL nova após reiniciar o túnel; mantive a URL salva anterior.'
+ return 1
+}
 change_port(){
  local new_port tmp backup
  echo
@@ -89,18 +154,17 @@ change_port(){
  chmod --reference="$ENV_FILE" "$tmp"
  chown --reference="$ENV_FILE" "$tmp" 2>/dev/null || true
  mv "$tmp" "$ENV_FILE"
- if systemctl restart "$SERVICE" && systemctl restart "$TUNNEL"; then
+ if systemctl restart "$SERVICE" && systemctl stop "$TUNNEL"; then
   rm -f "$backup"
   PORT="$new_port"
-  echo "Porta alterada para $PORT; serviço e túnel reiniciados."
+  echo "Porta alterada para $PORT; túnel parado. Use [6] para reiniciá-lo e atualizar a URL salva."
   wait_key
   return 0
  fi
  cp -p "$backup" "$ENV_FILE"
  rm -f "$backup"
  systemctl restart "$SERVICE" >/dev/null 2>&1 || true
- systemctl restart "$TUNNEL" >/dev/null 2>&1 || true
- echo 'Falha ao reiniciar. Restaurei a configuração anterior; confira o status dos serviços.'
+ echo 'Falha ao reiniciar ou parar os serviços. Restaurei a configuração anterior; se o túnel estiver parado, use [6].'
  wait_key
  return 1
 }
@@ -114,18 +178,29 @@ remove(){
  echo 'Checkuser CT40-77 removido. /root/usuarios.db, cloudflared e o comando check foram preservados.'
  exit 0
 }
-start_all(){ systemctl start "$SERVICE" && systemctl restart "$TUNNEL"; }
+start_all(){
+ local saved tunnel_was_active=0
+ saved="$(saved_link)"
+ active "$TUNNEL" && tunnel_was_active=1
+ systemctl start "$SERVICE" || return 1
+ if [[ -n "$saved" ]] && (( tunnel_was_active == 0 )); then
+  echo 'URL salva mantida; como o túnel estava parado, use [6] para iniciá-lo e atualizar o endereço.'
+  return 0
+ fi
+ systemctl start "$TUNNEL" || return 1
+ if [[ -z "$saved" ]]; then wait_for_initial_link; fi
+}
 need_root
 while true; do
  show
  read -r -p 'Opção: ' op
  case "$op" in
-  1) start_all; wait_key ;;
+  1) start_all || true; wait_key ;;
   2) systemctl stop "$TUNNEL" "$SERVICE"; wait_key ;;
-  3) systemctl restart "$SERVICE" && systemctl restart "$TUNNEL"; sleep 2; wait_key ;;
+  3) if systemctl restart "$SERVICE"; then echo 'Túnel e URL salva preservados.'; else echo 'Falha ao reiniciar o serviço CheckUser.'; fi; wait_key ;;
   4) systemctl --no-pager --full status "$SERVICE" "$TUNNEL"; wait_key ;;
   5) journalctl -u "$TUNNEL" -n 100 --no-pager; wait_key ;;
-  6) systemctl restart "$TUNNEL"; sleep 2; wait_key ;;
+  6) refresh_link || true; wait_key ;;
   7) remove ;;
   8) change_port || true ;;
   0|q|Q) exit 0 ;;
