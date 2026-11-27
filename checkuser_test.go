@@ -50,6 +50,36 @@ func TestCheckLocalSupportsUsernameAndTemplateFields(t *testing.T) {
 	}
 }
 
+func TestCheckAcceptsDTunnelUserQuery(t *testing.T) {
+	tempDir, err := ioutil.TempDir("", "checkuser-dtunnel-user-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(tempDir)
+	limits := filepath.Join(tempDir, "usuarios.db")
+	shadow := filepath.Join(tempDir, "shadow")
+	if err := ioutil.WriteFile(limits, []byte("cliente01 2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ioutil.WriteFile(shadow, []byte("other:x:1:1:1:1::20000:\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{LimitsFile: limits, ShadowFile: shadow}
+	req := httptest.NewRequest(http.MethodGet, "/check?user=cliente01", nil)
+	rec := httptest.NewRecorder()
+	cfg.check(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d: %s", rec.Code, http.StatusOK, rec.Body.String())
+	}
+	var got map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["user"] != "cliente01" || got["username"] != "cliente01" || got["limit_connections"] != float64(2) {
+		t.Errorf("DTunnel user query fields incorrect: %#v", got)
+	}
+}
+
 func TestReadAccountExpiration(t *testing.T) {
 	tempDir, err := ioutil.TempDir("", "checkuser-shadow-test-")
 	if err != nil {

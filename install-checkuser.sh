@@ -6,10 +6,40 @@ APP_DIR="/usr/local/lib/checkuser"
 ETC_DIR="/etc/checkuser"
 BIN="$APP_DIR/checkuser"
 ENV_FILE="$ETC_DIR/checkuser.env"
-SERVICE="checkuser-lacasot8.service"
-TUNNEL_SERVICE="checkuser-lacasot8-tunnel.service"
+SERVICE="checkuser-ct40-77.service"
+TUNNEL_SERVICE="checkuser-ct40-77-tunnel.service"
+LEGACY_SERVICE="checkuser-lacasot8.service"
+LEGACY_TUNNEL_SERVICE="checkuser-lacasot8-tunnel.service"
 
 fail(){ echo "Erro: $*" >&2; exit 1; }
+
+migrate_legacy_services(){
+  local old_app_file="/etc/systemd/system/$LEGACY_SERVICE"
+  local old_tunnel_file="/etc/systemd/system/$LEGACY_TUNNEL_SERVICE"
+  local -a units=() files=()
+
+  if [[ -e "$old_app_file" || -L "$old_app_file" ]]; then
+    grep -Fq "ExecStart=$BIN" "$old_app_file" || fail "A unidade antiga $LEGACY_SERVICE existe, mas não corresponde ao binário deste instalador; não a alterei."
+    units+=("$LEGACY_SERVICE"); files+=("$old_app_file")
+  elif systemctl is-active --quiet "$LEGACY_SERVICE"; then
+    fail "A unidade $LEGACY_SERVICE está ativa, mas não foi possível confirmar sua origem; não a alterei."
+  fi
+
+  if [[ -e "$old_tunnel_file" || -L "$old_tunnel_file" ]]; then
+    grep -Fq "EnvironmentFile=-$ENV_FILE" "$old_tunnel_file" && grep -Fq 'ExecStart=/usr/local/bin/cloudflared tunnel' "$old_tunnel_file" || fail "A unidade antiga $LEGACY_TUNNEL_SERVICE não corresponde ao túnel deste instalador; não a alterei."
+    units+=("$LEGACY_TUNNEL_SERVICE"); files+=("$old_tunnel_file")
+  elif systemctl is-active --quiet "$LEGACY_TUNNEL_SERVICE"; then
+    fail "A unidade $LEGACY_TUNNEL_SERVICE está ativa, mas não foi possível confirmar sua origem; não a alterei."
+  fi
+
+  if ((${#units[@]} > 0)); then
+    echo "Migrando unidades antigas verificadas para os nomes CT40-77..."
+    systemctl disable --now "${units[@]}" || fail "não foi possível parar as unidades antigas verificadas."
+    rm -f -- "${files[@]}"
+    systemctl daemon-reload
+  fi
+}
+
 [[ $EUID -eq 0 ]] || fail "execute como root (sudo -i)."
 command -v systemctl >/dev/null || fail "systemd não foi encontrado."
 command -v git >/dev/null || fail "git é necessário para instalar."
@@ -69,6 +99,7 @@ fi
 # before changing it, so 2052 can be selected when no other service uses it.
 APP_PORT="$(awk -F= '$1=="CHECKUSER_PORT"{print $2}' "$ENV_FILE" | tail -1)"
 [[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT >= 1 && APP_PORT <= 65535 )) || fail "CHECKUSER_PORT inválida: $APP_PORT"
+migrate_legacy_services
 
 cat > "/etc/systemd/system/$SERVICE" <<EOF
 [Unit]
@@ -93,7 +124,7 @@ WantedBy=multi-user.target
 EOF
 cat > "/etc/systemd/system/$TUNNEL_SERVICE" <<EOF
 [Unit]
-Description=Cloudflare quick tunnel for Lacasot8 CheckUser
+Description=Cloudflare quick tunnel for CT40-77 CheckUser
 After=$SERVICE network-online.target
 Requires=$SERVICE
 

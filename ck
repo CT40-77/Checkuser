@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-SERVICE=checkuser-lacasot8.service
-TUNNEL=checkuser-lacasot8-tunnel.service
+SERVICE=checkuser-ct40-77.service
+TUNNEL=checkuser-ct40-77-tunnel.service
 ENV_FILE=/etc/checkuser/checkuser.env
 PORT=2053
 [[ -f "$ENV_FILE" ]] && PORT="$(awk -F= '$1=="CHECKUSER_PORT"{print $2}' "$ENV_FILE" | tail -1)"
 FRAME_WIDTH=56
 TEXT_WIDTH=54
+if [[ -t 1 ]] && command -v tput >/dev/null 2>&1; then
+ terminal_cols="$(tput cols 2>/dev/null || true)"
+ if [[ "$terminal_cols" =~ ^[0-9]+$ ]] && (( terminal_cols >= 12 && terminal_cols < FRAME_WIDTH + 2 )); then
+  FRAME_WIDTH=$((terminal_cols - 2))
+  (( FRAME_WIDTH < 4 )) && FRAME_WIDTH=4
+  TEXT_WIDTH=$((FRAME_WIDTH - 2))
+ fi
+fi
 
 need_root(){ [[ $EUID -eq 0 ]] || { echo 'Execute como root.'; exit 1; }; }
 active(){ systemctl is-active --quiet "$1" 2>/dev/null; }
@@ -15,7 +23,12 @@ link(){ journalctl -u "$TUNNEL" --no-pager -n 100 2>/dev/null | grep -Eo 'https:
 plain_heading(){ printf '\033[94m%s\033[0m\n' "$1"; }
 border(){ printf '\033[94m╭'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '╮\033[0m\n'; }
 separator(){ printf '\033[94m├'; printf '─%.0s' $(seq 1 "$FRAME_WIDTH"); printf '┤\033[0m\n'; }
-row(){ printf '\033[94m│\033[0m %-*.*s \033[94m│\033[0m\n' "$TEXT_WIDTH" "$TEXT_WIDTH" "$1"; }
+row(){
+ local part
+ while IFS= read -r part; do
+  printf '\033[94m│\033[0m %-*s \033[94m│\033[0m\n' "$TEXT_WIDTH" "$part"
+ done < <(printf '%s\n' "$1" | fold -s -w "$TEXT_WIDTH")
+}
 
 show(){
  clear
@@ -36,7 +49,7 @@ show(){
  fi
  plain_heading 'URL DO VOID'
  if [[ -n "$url" ]]; then
-  printf '%s/check/{username}?deviceId={deviceId}\n' "$url"
+  printf '%s/check?user={user}\n' "$url"
  else
   printf '%s\n' 'A URL aparecerá quando o túnel gerar o link público.'
  fi
@@ -48,7 +61,7 @@ show(){
  row '[4] Status detalhado'
  row '[5] Ver logs do Cloudflare'
  row '[6] Atualizar link/tela'
- row '[7] Remover somente CheckUser Lacasot8'
+ row '[7] Remover somente CheckUser CT40-77'
  row '[8] Alterar porta'
  row '[0] Sair'
  border
@@ -98,7 +111,7 @@ remove(){
  rm -f "/etc/systemd/system/$TUNNEL" "/etc/systemd/system/$SERVICE" /usr/local/bin/ck
  rm -rf /usr/local/lib/checkuser /etc/checkuser
  systemctl daemon-reload
- echo 'Checkuser Lacasot8 removido. /root/usuarios.db, cloudflared e o comando check foram preservados.'
+ echo 'Checkuser CT40-77 removido. /root/usuarios.db, cloudflared e o comando check foram preservados.'
  exit 0
 }
 start_all(){ systemctl start "$SERVICE" && systemctl restart "$TUNNEL"; }

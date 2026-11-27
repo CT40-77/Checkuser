@@ -12,7 +12,7 @@ chmod +x /tmp/install-checkuser.sh
 bash /tmp/install-checkuser.sh
 ```
 
-A instalação compila o serviço para `amd64` ou `arm64`, instala o `cloudflared` se necessário, grava a configuração em `/etc/checkuser/checkuser.env`, cria os serviços exclusivos `checkuser-lacasot8.service` e `checkuser-lacasot8-tunnel.service`, e instala o painel em `/usr/local/bin/ck`. A porta padrão é `2053`. No menu `ck`, a opção `[8] Alterar porta` permite escolher outra porta, incluindo `2052` quando estiver livre; o menu recusa a mudança se detectar outro processo escutando nela. O comando `check` e os serviços de outras instalações são preservados.
+A instalação compila o serviço para `amd64` ou `arm64`, instala o `cloudflared` se necessário, grava a configuração em `/etc/checkuser/checkuser.env`, cria os serviços exclusivos `checkuser-ct40-77.service` e `checkuser-ct40-77-tunnel.service`, e instala o painel em `/usr/local/bin/ck`. A porta padrão é `2053`. No menu `ck`, a opção `[8] Alterar porta` permite escolher outra porta, incluindo `2052` quando estiver livre; o menu recusa a mudança se detectar outro processo escutando nela. O comando `check` e os serviços de outras instalações são preservados. Ao atualizar uma instalação anterior deste mesmo projeto, o instalador migra as unidades antigas somente se confirmar que apontam para o binário e a configuração esperados; unidades diferentes não são alteradas.
 
 O instalador é idempotente. Se a configuração já existir, ela é preservada. O arquivo `/root/usuarios.db` nunca é removido pelo menu.
 
@@ -31,13 +31,13 @@ A consulta é feita por GET:
 http://IP-DA-VPS:PORTA/check?username=cliente01&uuid=UUID&hwid=HWID
 ```
 
-O CheckUser também aceita a rota usada pelo cliente original do DTunnel, com o usuário no caminho e o ID do aparelho em `deviceId`:
+O CheckUser também aceita a rota usada por alguns clientes DTunnel, com o usuário no caminho e o ID do aparelho em `deviceId`:
 
 ```text
 http://IP-DA-VPS:PORTA/check/cliente01?deviceId=ID_DO_APARELHO
 ```
 
-Para configurar o DTunnel, use `https://SEU-LINK.trycloudflare.com/check/{username}?deviceId={deviceId}`. A resposta é JSON (`application/json`) e inclui `username`, `expiration_date`, `expiration_days`, `count_connections` e `limit_connections`. Quando o DragonCore responder, os campos originais são preservados. Também é enviado `message_html` neste formato, para clientes que aceitam HTML:
+Para configurar o painel DTunnel no formato `user`, use `https://SEU-LINK.trycloudflare.com/check?user={user}`. A resposta é JSON (`application/json`) e inclui `user`, `username`, `expiration_date`, `expiration_days`, `count_connections` e `limit_connections`. Quando o DragonCore responder, os campos originais são preservados. Também é enviado `message_html` neste formato, para clientes que aceitam HTML:
 
 ```html
 👤 Nome de usuario: {username}<br>📆 Expira em: {expiration_date}<br>📅 Dias restantes: {expiration_days}<br>🚫 Conexoes: {count_connections}|{limit_connections}
@@ -53,8 +53,8 @@ O instalador baixa `cloudflared` para `/usr/local/bin/cloudflared` somente se ai
 
 ## Configuração
 
-As variáveis suportadas estão em `checkuser.env.example`. Após mudar `/etc/checkuser/checkuser.env`, execute `systemctl restart checkuser-lacasot8.service`.
+As variáveis suportadas estão em `checkuser.env.example`. Após mudar `/etc/checkuser/checkuser.env`, execute `systemctl restart checkuser-ct40-77.service`.
 
 ## Remoção
 
-Use `ck`, escolha `7` e confirme digitando `REMOVER`. A remoção apaga somente os serviços `checkuser-lacasot8*`, o binário, o menu `ck` e a configuração em `/etc/checkuser`. O arquivo `/root/usuarios.db`, o binário compartilhado `cloudflared`, o comando `check` e os serviços de outras instalações são preservados.
+Use `ck`, escolha `7` e confirme digitando `REMOVER`. A remoção apaga somente os serviços `checkuser-ct40-77*`, o binário, o menu `ck` e a configuração em `/etc/checkuser`. O arquivo `/root/usuarios.db`, o binário compartilhado `cloudflared`, o comando `check` e os serviços de outras instalações são preservados.
