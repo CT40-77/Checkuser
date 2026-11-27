@@ -7,7 +7,7 @@ Versão independente do CheckUser para Linux. O projeto fornece um serviço HTTP
 Em uma VPS Linux com systemd, como root:
 
 ```bash
-wget -qO /tmp/install-checkuser.sh https://raw.githubusercontent.com/Lacasot8/Checkuser/main/install-checkuser.sh
+wget -qO /tmp/install-checkuser.sh https://raw.githubusercontent.com/CT40-77/Checkuser/main/install-checkuser.sh
 chmod +x /tmp/install-checkuser.sh
 bash /tmp/install-checkuser.sh
 ```
